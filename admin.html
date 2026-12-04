@@ -3595,7 +3595,7 @@ function PayrollTab({employees, rows, setEntry, month, loading, onApply, onUndoA
   function scrollToEnd(){ if(!scrollRef.current) return; const w = scrollRef.current.scrollWidth; if(scrollRef.current.scrollTo) scrollRef.current.scrollTo({left:w, behavior:'smooth'}); else scrollRef.current.scrollLeft = w; }
   const totals = useMemo(()=>{
     const t = {base:0, basicSalary:0, fullAttCut:0, overtime:0, allowance:0, bonus:0, payable:0, labor:0, health:0, leaveDeduct:0, lateEarlyDeduct:0, absentDeduct:0, otherDeduct:0, deduct:0, pay06:0, pay26:0, grand:0,
-      familyCareLeave:0, businessExpense:0, salesPerformance:0, salesBonus26:0, otherExpense26:0, deduction26:0,
+      familyCareLeave:0, otMandatory:0, otherLeave:0, businessExpense:0, salesPerformance:0, salesBonus26:0, otherExpense26:0, deduction26:0,
       meal:0, transport:0, position:0, fullAtt:0,
       festivalBonus:0, yearEndBonus:0, performanceBonus:0, otherBonus:0, annualLeaveSettlement:0,
       ot134:0, ot167:0, otRest:0, otHoliday:0,
@@ -3636,6 +3636,7 @@ function PayrollTab({employees, rows, setEntry, month, loading, onApply, onUndoA
       t.ot134 += r(calc.hourly * 1.34 * n(entry.otWeekday134));
       t.ot167 += r(calc.hourly * 1.67 * n(entry.otWeekday167));
       t.otRest += r(calc.restDayPay); t.otHoliday += r(calc.holidayPay);
+      t.otMandatory += r(calc.mandatoryRestPay); t.otherLeave += r(calc.hourly * n(entry.otherLeave));
       t.personalLeave += r(calc.hourly * n(entry.personalLeave));
       t.familyCareLeave += r(calc.hourly * n(entry.familyCareLeave));
       t.sickLeave += r(calc.hourly * 0.5 * n(calc.sickHalfPayHours) + calc.hourly * n(calc.sickUnpaidHours));
@@ -3868,7 +3869,7 @@ function PayrollTab({employees, rows, setEntry, month, loading, onApply, onUndoA
                 使用者自然會把它們跟本薪相加，然後發現對不上應付小計。
                 改成群組標題，與加班時數／獎金／請假時數的結構一致。 */}
             {shown('allow') && <th colSpan="6">本薪內含明細（五項相加＝本薪）</th>}
-            {shown('ot') && <th className="col-add" colSpan="4">加班時數</th>}
+            {shown('ot') && <th className="col-add" colSpan="5">加班時數</th>}
             <th className="col-add" rowSpan="2">加班費</th>
             {shown('bonus') && <th className="col-add" colSpan="4">獎金</th>}
             <th className="col-add" rowSpan="2">
@@ -3876,7 +3877,7 @@ function PayrollTab({employees, rows, setEntry, month, loading, onApply, onUndoA
               <button type="button" className="ghost sm no-print" style={{fontWeight:400, marginTop:4}} onClick={openSettleEstimate}>結算試算</button>
             </th>
             <th className="col-add" rowSpan="2">應付小計</th>
-            {shown('leave') && <th className="col-deduct" colSpan="5">請假時數</th>}
+            {shown('leave') && <th className="col-deduct" colSpan="6">請假時數</th>}
             {shown('late') && <th className="col-deduct" colSpan="5">遲到早退／曠職</th>}
             <th className="col-deduct" rowSpan="2">勞保</th>
             <th className="col-deduct" rowSpan="2">健保</th>
@@ -3886,9 +3887,9 @@ function PayrollTab({employees, rows, setEntry, month, loading, onApply, onUndoA
           </tr>
           <tr>
             {shown('allow') && <><th>底薪</th><th>伙食津貼</th><th>交通津貼</th><th>職務加給</th><th>全勤額度</th><th>全勤扣減</th></>}
-            {shown('ot') && <><th className="col-add">平日1.34</th><th className="col-add">平日1.67</th><th className="col-add">休息日</th><th className="col-add">國定假日</th></>}
+            {shown('ot') && <><th className="col-add">平日1.34</th><th className="col-add">平日1.67</th><th className="col-add">休息日</th><th className="col-add">國定假日</th><th className="col-add">例假日</th></>}
             {shown('bonus') && <><th className="col-add">三節</th><th className="col-add">年終</th><th className="col-add">績效</th><th className="col-add">其他</th></>}
-            {shown('leave') && <><th className="col-deduct">事假</th><th className="col-deduct">家庭照顧</th><th className="col-deduct">病假</th><th className="col-deduct">生理假</th><th className="col-deduct">災防</th></>}
+            {shown('leave') && <><th className="col-deduct">事假</th><th className="col-deduct">家庭照顧</th><th className="col-deduct">病假</th><th className="col-deduct">生理假</th><th className="col-deduct">災防</th><th className="col-deduct">其他假</th></>}
             {shown('late') && <><th className="col-deduct">遲到</th><th className="col-deduct">早退</th><th className="col-deduct">遲到扣款</th><th className="col-deduct">曠職</th><th className="col-deduct">曠職扣款</th></>}
           </tr>
         </thead>
@@ -3908,6 +3909,10 @@ function PayrollTab({employees, rows, setEntry, month, loading, onApply, onUndoA
                只是不扣全勤（第 21 條）。先前這張表沒有這一欄，使用者看到的是
                「應扣小計比每一欄加起來還多」—— 張文菁 2026-11 的 598 元就是這樣來的。 */
             const refFamilyCare = calc.hourly*1.0*n(entry.familyCareLeave);
+            /* 例假日出勤與其他假也會動到錢（分別進加班費與請假扣款），
+               主表格原本沒有這兩欄 —— 跟家庭照顧假同一類問題，一起補。 */
+            const refOtMandatory = calc.mandatoryRestPay;
+            const refOtherLeave = calc.hourly*1.0*n(entry.otherLeave);
             const refSickLeave = calcSickLeaveRefMoney(calc.hourly, entry.sickLeave, leaveBaseline);
             const refMenstrualLeave = calcMenstrualLeaveRefMoney(calc.hourly, entry.menstrualLeave, leaveBaseline, month);
             const refDisasterLeave = calc.hourly*1.0*n(entry.disasterLeave);
@@ -3944,6 +3949,7 @@ function PayrollTab({employees, rows, setEntry, month, loading, onApply, onUndoA
               <td className="col-add"><NumCell value={entry.otWeekday167} onChange={v=>setEntry(emp.id,{otWeekday167:v})} disabled={entry.locked} unit="時" />{refBelow(refOtWeekday167)}</td>
               <td className="col-add"><NumCell value={entry.otRestDayHours} onChange={v=>setEntry(emp.id,{otRestDayHours:v})} disabled={entry.locked} unit="時" />{refBelow(refOtRestDay)}</td>
               <td className="col-add"><NumCell value={entry.otHolidayHours} onChange={v=>setEntry(emp.id,{otHolidayHours:v})} disabled={entry.locked} unit="時" />{refBelow(refOtHoliday)}</td>
+              <td className="col-add"><NumCell value={entry.otMandatoryRestHours} onChange={v=>setEntry(emp.id,{otMandatoryRestHours:v})} disabled={entry.locked} unit="時" />{refBelow(refOtMandatory)}</td>
               </>}
               <td className={'col-add sub'+(n(calc.overtimePay)?'':' z')}>{money(calc.overtimePay)}</td>
               {shown('bonus') && <>
@@ -3976,6 +3982,7 @@ function PayrollTab({employees, rows, setEntry, month, loading, onApply, onUndoA
                 {refBelow(refMenstrualLeave)}
               </td>
               <td className="col-deduct"><NumCell value={entry.disasterLeave} onChange={v=>setEntry(emp.id,{disasterLeave:v})} disabled={entry.locked} unit="時" />{refBelow(refDisasterLeave)}</td>
+              <td className="col-deduct"><NumCell value={entry.otherLeave} onChange={v=>setEntry(emp.id,{otherLeave:v})} disabled={entry.locked} unit="時" />{refBelow(refOtherLeave)}</td>
               </>}
               {shown('late') && <>
               {/* 分鐘怎麼變成金額，中間那步要看得見，否則「652 分 → 1,721 元」是一個黑盒子。
@@ -4031,12 +4038,12 @@ function PayrollTab({employees, rows, setEntry, month, loading, onApply, onUndoA
                 看起來像壞掉，而且「這個月總共請了幾小時假」是常用的數字卻要自己加。
                 ⚠️ 時數欄用 trimNum 不用 money —— 那是小時／分鐘，不是錢。 */}
             {shown('allow') && <><td>{money(totals.basicSalary)}</td><td>{money(totals.meal)}</td><td>{money(totals.transport)}</td><td>{money(totals.position)}</td><td>{money(totals.fullAtt)}</td><td className={totals.fullAttCut>0?'alert':''}>{totals.fullAttCut>0?'−'+money(totals.fullAttCut):money(0)}</td></>}
-            {shown('ot') && <><td className="num-pos">{money(totals.ot134)}</td><td className="num-pos">{money(totals.ot167)}</td><td className="num-pos">{money(totals.otRest)}</td><td className="num-pos">{money(totals.otHoliday)}</td></>}
+            {shown('ot') && <><td className="num-pos">{money(totals.ot134)}</td><td className="num-pos">{money(totals.ot167)}</td><td className="num-pos">{money(totals.otRest)}</td><td className="num-pos">{money(totals.otHoliday)}</td><td className="num-pos">{money(totals.otMandatory)}</td></>}
             <td className="sub">{money(totals.overtime)}</td>
             {shown('bonus') && <><td>{money(totals.festivalBonus)}</td><td>{money(totals.yearEndBonus)}</td><td>{money(totals.performanceBonus)}</td><td>{money(totals.otherBonus)}</td></>}
             <td>{money(totals.annualLeaveSettlement)}</td>
             <td className="sub tot">{money(totals.payable)}</td>
-            {shown('leave') && <><td className="num-neg">{money(totals.personalLeave)}</td><td className="num-neg">{money(totals.familyCareLeave)}</td><td className="num-neg">{money(totals.sickLeave)}</td><td className="num-neg">{money(totals.menstrualLeave)}</td><td className="num-neg">{money(totals.disasterLeave)}</td></>}
+            {shown('leave') && <><td className="num-neg">{money(totals.personalLeave)}</td><td className="num-neg">{money(totals.familyCareLeave)}</td><td className="num-neg">{money(totals.sickLeave)}</td><td className="num-neg">{money(totals.menstrualLeave)}</td><td className="num-neg">{money(totals.disasterLeave)}</td><td className="num-neg">{money(totals.otherLeave)}</td></>}
             {shown('late') && <><td>{money(totals.lateMoney)}</td><td>{money(totals.earlyMoney)}</td><td className="sub alert">{money(totals.lateEarlyDeduct)}</td><td>{money(totals.absentDeduct)}</td><td className="sub alert">{money(totals.absentDeduct)}</td></>}
             <td>{money(totals.labor)}</td>
             <td>{money(totals.health)}</td>
