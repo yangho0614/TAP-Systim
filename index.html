@@ -2564,8 +2564,14 @@ function PayslipModal({onClose, showToast}){
     const days = Math.round((h/8)*10)/10;
     return `${h}小時（${days} 日）`;
   }
-  const familyCareHours = Math.min(n(leaveDetail?.familyCareHours), n(entry.personalLeave));
-  const personalOnlyHours = Math.max(0, n(entry.personalLeave) - familyCareHours);
+  /* ⚠️ 要先吃 entry.familyCareLeave（薪資表上的獨立欄位），拆假單明細只是舊制的退路。
+     舊寫法 Math.min(明細, 事假) 在「只請家庭照顧假、事假為 0」時會算成 0，
+     整個「請假扣款」區塊被 leaveItems.length>0 擋掉，薪資條就只剩勞健保，
+     但應扣合計照實算 —— 員工看到的是「合計比每一項加起來還多」
+     （2026-11 張文菁 3.5 小時 × 170.83 ＝ 598 元就是這樣消失的）。
+     後台薪資條早就改成這個寫法，前台漏改。 */
+  const familyCareHours = n(entry.familyCareLeave) || Math.min(n(leaveDetail?.familyCareHours), n(entry.personalLeave));
+  const personalOnlyHours = n(entry.familyCareLeave) ? n(entry.personalLeave) : Math.max(0, n(entry.personalLeave) - familyCareHours);
   const infoLeave = leaveDetail?.infoLeave || {};
   const infoLeaveItems = ['特休','婚假','喪假','公假','公傷病假','產假','產檢假','陪產假']
     .filter(t=>n(infoLeave[t])>0).map(t=>({label:`${t}　${hrsLabel(infoLeave[t])}`, value:0}));
